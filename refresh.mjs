@@ -12,6 +12,7 @@ const results=await Promise.allSettled([rolling(previous),day()])
 for(const [i,result] of results.entries()){
  if(result.status==='rejected'){console.error(result.reason);process.exitCode=1;continue}
  const d=result.value
+ if(i===0&&d.end<seed.end){console.warn('Vorhandene Jahresdaten bleiben erhalten.');continue}
  if(i===1&&(![92,96,100].includes(d.data.length)||!d.data.every((r,j)=>Date.parse(r.timestamp)===Date.parse(d.available_from)+900000*j))){process.exitCode=1;continue}
  fs.writeFileSync(i===0?'year.json':'today.json',JSON.stringify(d))
  console.log(d.end??d.available_from)

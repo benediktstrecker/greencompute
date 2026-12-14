@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {windowFor,merge} from './functions/lib/history.js'
+import {windowFor,merge,completeWindow} from './functions/lib/history.js'
 import {initial,simulate,snapshot} from './src/model.ts'
 assert.deepEqual(windowFor(Date.parse('2026-12-14')), {start:'2025-12-14',end:'2026-12-13'})
 assert.deepEqual(windowFor(Date.parse('2028-02-29')), {start:'2027-02-28',end:'2028-02-28'})
@@ -20,6 +20,12 @@ const g={...p,unit:'MW',country:'de'}
 const period={start:'2026-12-14',end:'2026-12-14'}
 assert.equal(merge(seed,period,p,g).rows.length,96)
 assert.throws(()=>merge(seed,period,{...p,data:data.slice(1)},g))
+const target=windowFor(Date.parse('2026-12-15'))
+const delayed={...g,data:data.slice(0,-7)}
+assert.deepEqual(completeWindow(target,p,delayed),windowFor(Date.parse('2026-12-14')))
+assert.deepEqual(completeWindow(target,p,g),target)
+assert.throws(()=>merge(seed,period,p,delayed),/Zeitlücke/)
+assert.throws(()=>merge(seed,period,p,{...g,data:data.filter((_,i)=>i!==42)}),/Zeitlücke/)
 const bare=simulate({...initial,alternative:'spot',fee:0,stop:false,fees:initial.fees.map(()=>[0,0])})
 assert(Math.abs(bare.diff+bare.grid-bare.local)<1e-6)
 const a=simulate(initial),b=simulate({...initial,limit:8,rate:5.5})

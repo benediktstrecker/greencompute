@@ -19,18 +19,27 @@ export function merge(seed,window,prices,power){
  const rows=seed.rows.slice(Math.max(0,(start-seed.start)/900000))
  if(prices.bidding_zone!=='DE-LU'||prices.unit!=='EUR / MWh'||power.unit!=='MW'||power.country!=='de'||!prices.license.includes('SMARD'))throw Error('Quelle')
  for(const d of [prices,power])if(!d.license.includes('CC BY 4.0')||d.interval_minutes!==15)throw Error('Format')
- for(const [i,p] of prices.data.entries()){
- const time=Date.parse(p.timestamp),g=power.data[i]
- if(time!==Date.parse(g.timestamp)||time!==start+rows.length*900000)throw Error('Zeitlücke')
- const row=[p.values.day_ahead_price,g.values.wind_onshore,g.values.solar]
+ const generation=new Map(power.data.map(g=>[Date.parse(g.timestamp),g.values]))
+ for(const p of prices.data){
+ const time=Date.parse(p.timestamp),values=generation.get(time)
+ if(!values||time!==start+rows.length*900000)throw Error('Zeitlücke bei '+p.timestamp)
+ const row=[p.values.day_ahead_price,values.wind_onshore,values.solar]
  if(!row.every(Number.isFinite))throw Error('Fehlender Wert')
  rows.push(row)
  }
  if(start+rows.length*900000!==stop)throw Error('Unvollständiges Jahr')
  return {start,end:window.end,rows}
 }
+export function completeWindow(w,prices,power){
+ // Only tolerate a delayed tail. Gaps within the retained period still fail in merge.
+ const last=midnight(iso(Date.parse(w.end)+dayMs))-900000
+ const lag=[prices,power].some(feed=>!feed.data.length||Date.parse(feed.data.at(-1).timestamp)<last)
+ if(!lag)return w
+ const previous=windowFor(Date.parse(w.end))
+ return previous
+}
 export async function rolling(seed){
- const w=windowFor()
+ let w=windowFor()
  if(seed.end===w.end)return {...seed,weather:await weather(seed,seed)}
  const start=iso(Math.max(Date.parse(seed.end)+dayMs,Date.parse(w.start)))
  const get=async path=>{
@@ -39,6 +48,18 @@ export async function rolling(seed){
  return response.json()
  }
  const [p,g]=await Promise.all([get('price?bzn=DE-LU'),get('public_power?country=de')])
+ const available=completeWindow(w,p,g)
+ if(available.end!==w.end){
+ console.warn('Erzeugung oder Preise für '+w.end+' noch unvollständig. Prüfe Daten bis '+available.end)
+ if(available.end===seed.end){
+ if(seed.start!==midnight(available.start))throw Error('Kein vollständiges Vorjahr verfügbar')
+ return seed
+ }
+ if(midnight(available.start)<seed.start)throw Error('Letzter vollständiger Tag fehlt')
+ const stop=midnight(w.end)
+ for(const feed of [p,g])feed.data=feed.data.filter(r=>Date.parse(r.timestamp)<stop)
+ w=available
+ }
  const year=merge(seed,w,p,g)
  return {...year,weather:await weather(year,seed)}
 }
