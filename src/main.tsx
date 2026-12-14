@@ -55,7 +55,7 @@ function Home(){return <>
  <section className="hero"><div className="intro wrap">
  <h1><span>Strom</span> im Überfluss.<br/><span className="computeWord">Rechenleistung</span> auf Abruf.</h1>
  <p>Wir wollen flexible KI-Aufträge dann ausführen, wenn am Wind- oder Solarpark günstiger Strom verfügbar ist.</p>
- <div className="actions"><a className="cta" href="#mitmachen">Jetzt mitmachen <Icon d="M12 4v16m-6-6 6 6 6-6"/></a><a href="#konzept">So funktioniert’s</a></div>
+ <div className="actions"><a className="cta" href="#mitmachen">Jetzt mitmachen <Icon d="M12 4v16m-6-6 6 6 6-6"/></a><button type="button" disabled style={{font:'inherit',color:'var(--muted)',background:'transparent',border:'none',padding:0,cursor:'default'}}>Zur Challenge</button></div>
  </div><Landscape/></section>
  <section className="wrap block" id="konzept">
  <h2>So funktioniert GreenCompute</h2>
