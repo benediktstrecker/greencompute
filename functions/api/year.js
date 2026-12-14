@@ -1,4 +1,4 @@
-import seed from '../../year.json' with {type:'json'}
+import seed from '../../year-seed.cjs'
 import {rolling,windowFor} from '../lib/history.js'
 let cache=seed,pending,retry=0
 export async function onRequestGet(){

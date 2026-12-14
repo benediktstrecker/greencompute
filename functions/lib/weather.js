@@ -1,4 +1,4 @@
-import locations from '../../sites.json' with {type:'json'}
+import locations from '../../locations.cjs'
 const sites=locations.map(([,lat,lon])=>[lat,lon])
 const iso=t=>new Date(t).toISOString().slice(0,10)
 export async function weather(year,previous,source){
