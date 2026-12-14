@@ -2,6 +2,29 @@
 :root{--head:79px}
 @media(max-width:740px){:root{--head:65px}}
 html{scroll-padding-top:var(--head)}
+*{-webkit-tap-highlight-color:transparent}
+html{scrollbar-gutter:stable}
+.energy :is(.range,.daily,.summary,.mobileToggle,.quick,.ends){font-variant-numeric:tabular-nums}
+.energy input[type=range]{touch-action:pan-y}
+.energy .range strong{min-width:9ch;text-align:right}
+.energy :focus-visible{outline-color:var(--green)}
+@media (hover:none){
+ :is(a,button,summary):active{opacity:.78}
+}
+@keyframes gcEnter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes gcLeave{to{opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+ html{scroll-behavior:smooth}
+ @view-transition{navigation:auto}
+ header{view-transition-name:gc-header}
+ ::view-transition-group(*){animation-duration:240ms}
+ ::view-transition-old(root){animation:gcLeave 155ms ease-out both}
+ ::view-transition-new(root){animation:gcEnter 260ms ease-out both}
+ .part.opened>.inside,.levels,.running.expanded .runningBody{animation:gcEnter 230ms ease-out}
+ @supports not (view-transition-name:gc-header){
+  main{animation:gcEnter 220ms ease-out}
+ }
+}
 header{position:sticky;top:0;z-index:20;background:var(--bg)}
 header .cursor:after{background:#38bdf8}
 [data-theme=light] header .cursor:after{background:#056896}

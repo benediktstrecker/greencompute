@@ -77,7 +77,7 @@ function App(){return <><Header/><ScrollScale/><main>{route==="impressum"||route
  <footer className="wrap"><strong>GreenCompute · Studienprojekt an der FH Erfurt</strong>
  <Credits/><a href={legalUrl('impressum')}>Impressum</a><a href={legalUrl('datenschutz')}>Datenschutz</a></footer></>}
 createRoot(document.getElementById('root')!).render(<App/>)
-if(location.hash) requestAnimationFrame(()=>requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView()))
+if(location.hash) requestAnimationFrame(()=>requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:'instant'})))
 
 
 

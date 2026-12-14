@@ -1,3 +1,4 @@
+import {Range} from './Range'
 import {Sheet,ChapterPreview,useGuide,Walk} from './Guide'
 import {Feedback,Payment,type Answers} from './Feedback'
 import {SystemIcons} from './SystemIcons'
@@ -111,12 +112,10 @@ export function Energy({home,crowd}:{home:string,crowd:string}){
  const defaultValue=key==='mw'?(wind?5:2.5):key==='limit'?8:initial[key]
  const adjustable=key==='kw'||key==='rate'
  return <div className={'dial '+(warnings[key]?'warn':'')}>
- <label className="range"><span>{label}<strong>{num(s[key])} {unit}</strong></span>
- <input aria-label={label} aria-describedby={warnings[key]?'warn-'+key:undefined} name={key} type="range" min={min} max={max} step={step} value={s[key]} onChange={e=>{
- const v=+e.target.value
+ <Range label={label} format={v=>num(v)+' '+unit} aria-describedby={warnings[key]?'warn-'+key:undefined} name={key} min={min} max={max} step={step} value={s[key]} commit={v=>{
  if(key==='mw'){(wind?size:pvSize)(v);lock(old=>Array.from(new Set([...old,s.source+'MW'])))}
  else change({[key]:v})
- }}/></label>
+ }}/>
  <div className="ends"><span>{num(min)} {unit}</span>
  {adjustable&&!locked.includes(key)?<small>Automatisch</small>:<button aria-label={label+' auf Standard zurücksetzen'} disabled={!locked.includes(field)} onClick={()=>{
  lock(old=>old.filter(k=>k!==field))

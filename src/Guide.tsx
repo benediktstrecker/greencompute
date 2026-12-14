@@ -20,7 +20,7 @@ export function useGuide(){
  else navigate(n)
  }
  useLayoutEffect(()=>{
- if(chapter===0){window.scrollTo(0,0);return}
+ if(chapter===0){if(sequence)window.scrollTo({top:0});return}
  const el=document.getElementById('lid'+chapter)
  el?.focus({preventScroll:true})
  if(firstPosition.current!==null){

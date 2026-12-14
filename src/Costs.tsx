@@ -1,3 +1,4 @@
+import {Range} from './Range'
 import {costs,type Settings,type simulate} from './model'
 const fmt=(n:number)=>n.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})
 const eur=(n:number)=>fmt(n)+' €'
@@ -14,13 +15,12 @@ export function Costs({s,r,change,expert}:Props){
  const setFee=(i:number,j:number,n:number)=>change({fees:s.fees.map((row,k)=>i===k?row.map((v,l)=>j===l?n:v):row)})
  return <section className="panel costs">
  {(combined||s.billing==='Umsatzanteil')&&<div className="shareDial">
- <label className="range"><span>Umsatzanteil des Parks<strong>{automatic?'≈ ':''}{pct(r.percent)}</strong></span>
- <input type="range" name="parkShare" aria-label="Umsatzanteil des Parks" min="0" max="100" step="any" value={r.percent} disabled={!r.revenue}
- aria-valuetext={pct(r.percent)} onChange={e=>setShare(+e.target.value)}
+ <Range label="Umsatzanteil des Parks" name="parkShare" min="0" max="100" step="any" value={r.percent} disabled={!r.revenue}
+ format={v=>(automatic&&v===r.percent?'≈ ':'')+pct(v)} commit={setShare}
  onKeyDown={e=>{
  const direction=['ArrowRight','ArrowUp'].includes(e.key)?1:['ArrowLeft','ArrowDown'].includes(e.key)?-1:0
  if(direction){e.preventDefault();setShare(r.percent+direction*(e.shiftKey?1:.01))}
- }}/></label>
+ }}/>
  <div className="ends"><span>0 %</span><button disabled={automatic} onClick={()=>setShare(null)}>{automatic?'Automatisch':'↺ Vorteile ausgleichen'}</button><span>100 %</span></div>
  <p>{shareHint}</p>
  </div>}

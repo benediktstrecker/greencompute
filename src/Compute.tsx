@@ -1,3 +1,4 @@
+import {Range,DailyRange} from './Range'
 import {useEffect,useMemo,useState,type ReactNode} from 'react'
 import {ChapterPreview,useGuide,Walk,Sheet} from './Guide'
 import {useHistory} from './Energy'
@@ -66,8 +67,7 @@ export function Compute({home,crowd}:{home:string,crowd:string}){
  const controls=(key:'quantity'|'hours'|'deadline'|'limit'|'wait'|'extra'|'restart'|'kw',label:string,min:number,max:number,step:number,unit:string)=>{
  const value=s[key]
  const def=key==='quantity'?quantity.initial:key==='hours'?predicted:key==='deadline'?suggestedDeadline(s.hours):key==='wait'?suggestedDeadline(runtime)-runtime:key==='kw'?[1,1.5,2,3][s.group]:baseline[key]
- return <div className={'dial '+(key==='deadline'&&value<runtime?'warn':'')}><label className="range"><span>{label}<strong>{fmt(value)} {unit}</strong></span>
- <input aria-label={label} type="range" min={min} max={max} step={step} value={value} onChange={e=>update({[key]:Number(e.target.value)})}/></label>
+ return <div className={'dial '+(key==='deadline'&&value<runtime?'warn':'')}><Range label={label} format={v=>fmt(v)+' '+unit} min={min} max={max} step={step} value={value} commit={v=>update({[key]:v})}/>
  <div className="ends"><span>{fmt(min)} {unit}</span><button disabled={!manual.includes(key)} onClick={()=>{update({[key]:def},key)}}>↺ Auf Standard zurücksetzen</button><span>{fmt(max)} {unit}</span></div></div>
  }
  function card(n:number,body:ReactNode){
@@ -97,11 +97,7 @@ export function Compute({home,crowd}:{home:string,crowd:string}){
  {card(1,<><div className="jobOptions">{jobs.map((j,i)=><button key={j} aria-pressed={s.job===i} onClick={()=>update({job:i})}><strong>{j}</strong><small>{['Aus Texten Bilder erzeugen, etwa für einen Katalog. Zwischen Bildern kann der Server pausieren.','Einem Sprachmodell mit Fragen und passenden Antworten den Stil deines Kundendienstes beibringen.','Ein Chatdienst soll täglich zu festen Zeiten sofort antworten.'][i]}</small></button>)}</div>
  <section className="settings">
  {live?<div className="daily">
- <div className="bar"><strong>Täglich · Ortszeit Berlin</strong><b>{windowText}</b></div>
- <div className="doubleRange" style={{background:'linear-gradient(to right,var(--line) '+s.from/24*100+'%,var(--blue) '+s.from/24*100+'% '+s.to/24*100+'%,var(--line) '+s.to/24*100+'%)'}}>
- <input aria-label="Beginn" aria-valuetext={clock(s.from)} type="range" min="0" max="24" value={s.from} onChange={e=>update({from:Math.min(+e.target.value,s.to-1)})}/>
- <input aria-label="Ende" aria-valuetext={clock(s.to)} type="range" min="0" max="24" value={s.to} onChange={e=>update({to:Math.max(+e.target.value,s.from+1)})}/>
- </div><div className="ends"><span>00:00</span><button onClick={()=>{update({from:8,to:18});lock(old=>old.filter(k=>k!=='from'&&k!=='to'))}}>↺ 08–18 Uhr</button><span>24:00</span></div></div>
+ <DailyRange from={s.from} to={s.to} update={update}/><div className="ends"><span>00:00</span><button onClick={()=>{update({from:8,to:18});lock(old=>old.filter(k=>k!=='from'&&k!=='to'))}}>↺ 08–18 Uhr</button><span>24:00</span></div></div>
  :controls('quantity',quantity.label,quantity.min,quantity.max,quantity.step,quantity.unit)}
  <div className="quick">{live?'Pro Tag':fmt(s.quantity)+' '+quantity.unit} · {gpu} × L4<strong>{duration(runtime)}</strong></div>
  <p>{live?'Der Server bleibt auch dann reserviert, wenn gerade niemand schreibt.':s.job===0?'Für 1.500 Bilder planen wir auf einem Grafikprozessor (GPU) etwa eine Stunde ein.':'Für 1.000 Frage-Antwort-Paare planen wir auf einem Grafikprozessor (GPU) rund 85 Minuten ein.'} {manual.includes('hours')?'Deine eigene Laufzeit ist fest eingestellt. In Kapitel 2 kannst du die Automatik wieder einschalten.':'Die Rechenzeit passt sich automatisch an.'}</p>
