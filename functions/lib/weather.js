@@ -1,7 +1,8 @@
 import locations from '../../locations.cjs'
+import {loadJson} from './load-json.js'
 const sites=locations.map(([,lat,lon])=>[lat,lon])
 const iso=t=>new Date(t).toISOString().slice(0,10)
-export async function weather(year,previous,source){
+export async function weather(year,previous,source,attempts=1){
  const n=year.rows.length/4
  const prior=previous?.weather
  const skip=prior?(year.start-previous.start)/3600000:0
@@ -14,9 +15,7 @@ export async function weather(year,previous,source){
  let data=source?.length===sites.length?indices.map(i=>source[i]):source
  if(!source){
  const params=new URLSearchParams({latitude:batch.map(a=>a[0]).join(','),longitude:batch.map(a=>a[1]).join(','),start_date:iso(from),end_date:iso(year.start+n*3600000),hourly:'wind_speed_100m,global_tilted_irradiance',tilt:'30',azimuth:'0',wind_speed_unit:'ms',timeformat:'unixtime'})
- const res=await fetch('https://historical-forecast-api.open-meteo.com/v1/forecast?'+params,{signal:AbortSignal.timeout(85000)})
- if(!res.ok)throw Error('Open-Meteo '+res.status)
- const response=await res.json()
+ const response=await loadJson('https://historical-forecast-api.open-meteo.com/v1/forecast?'+params,'Open-Meteo ab '+iso(from),attempts)
  data=Array.isArray(response)?response:[response]
  }
  for(const [idx,[lat,lon]] of batch.entries()){

@@ -1,4 +1,5 @@
 import {weather} from './weather.js'
+import {loadJson} from './load-json.js'
 const dayMs=86400000
 const iso=ms=>new Date(ms).toISOString().slice(0,10)
 export function windowFor(now=Date.now()){
@@ -38,16 +39,13 @@ export function completeWindow(w,prices,power){
  const previous=windowFor(Date.parse(w.end))
  return previous
 }
-export async function rolling(seed){
+export async function rolling(seed,attempts=1){
  let w=windowFor()
- if(seed.end===w.end)return {...seed,weather:await weather(seed,seed)}
+ if(seed.end===w.end)return {...seed,weather:await weather(seed,seed,undefined,attempts)}
  const start=iso(Math.max(Date.parse(seed.end)+dayMs,Date.parse(w.start)))
- const get=async path=>{
- const response=await fetch('https://api.energy-charts.info/v2/'+path+'&start='+start+'&end='+w.end,{signal:AbortSignal.timeout(85000)})
- if(!response.ok)throw Error('Datenabruf '+response.status)
- return response.json()
- }
- const [p,g]=await Promise.all([get('price?bzn=DE-LU'),get('public_power?country=de')])
+ const get=(path,label)=>loadJson('https://api.energy-charts.info/v2/'+path+'&start='+start+'&end='+w.end,
+  'Energy-Charts '+label+' '+start+' bis '+w.end,attempts)
+ const [p,g]=await Promise.all([get('price?bzn=DE-LU','Preise'),get('public_power?country=de','Erzeugung')])
  const available=completeWindow(w,p,g)
  if(available.end!==w.end){
  console.warn('Erzeugung oder Preise für '+w.end+' noch unvollständig. Prüfe Daten bis '+available.end)
@@ -61,5 +59,5 @@ export async function rolling(seed){
  w=available
  }
  const year=merge(seed,w,p,g)
- return {...year,weather:await weather(year,seed)}
+ return {...year,weather:await weather(year,seed,undefined,attempts)}
 }
