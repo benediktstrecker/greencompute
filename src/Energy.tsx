@@ -7,6 +7,7 @@ import {Costs} from './Costs'
 import {useEffect,useMemo,useState} from 'react'
 import {places,snapshot,dataset,initial,simulate,berlin,type Settings} from './model'
 import today from '../today.json'
+import year from '../year.json'
 import './energy.css'
 
 const num=(v:number,n=2)=>v.toLocaleString('de-DE',{maximumFractionDigits:n})
@@ -79,6 +80,8 @@ export function Energy({home,crowd}:{home:string,crowd:string}){
  const months=Array.from(new Set(days.map(d=>d.slice(0,7))))
  const month=selectedDay.slice(0,7)
  const active=scale==='Jahr'?days:scale==='Tag'?[selectedDay]:days.filter(d=>d.startsWith(month))
+ const forecastDays=input.site===0?((year as {provisionalDays?:string[]}).provisionalDays??[]).filter(d=>active.includes(d)):[]
+ const forecastHint=forecastDays.length?'Deutschlandprofil mit vorläufigen Wind- und Solarprognosen für '+(forecastDays.length<=3?forecastDays.map(date).join(', '):forecastDays.length+' Tage')+'.':''
  const short=scale!=='Jahr'
  const billing=answers.model??"Festpreis"
  const s0={...input,billing,days:active.length,end:days.indexOf(active.at(-1)!),mw,kw:locked.includes('kw')?input.kw:autoKw}
@@ -161,7 +164,7 @@ export function Energy({home,crowd}:{home:string,crowd:string}){
  {s.site?<div className="sample">
  <p>Stündliches Wettermodell von <a href="https://open-meteo.com/en/docs/historical-forecast-api">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Die Leistung ist simuliert. Wir verwenden sie für vier Viertelstunden mit jeweils eigenem Börsenpreis.</p>
  <details><summary>Wie wird die Leistung geschätzt?</summary><p>{wind?'Wind in 100 m Höhe. Vereinfachte kubische Kennlinie zwischen 3 und 12 m/s, dann Nennleistung bis unter 25 m/s, pauschal 10 % Verluste.':'Einstrahlung auf eine um 30° geneigte Südfläche im Stundenmittel, multipliziert mit 85 % und bezogen auf 1.000 W/m². Begrenzung auf die Nennleistung.'} Das Beispiel berücksichtigt weder lokale Hindernisse noch technische Ausfälle oder Abregelungen.</p></details>
- </div>:<p>Das deutsche Vergleichsprofil nutzt die viertelstündliche Erzeugung in Deutschland. Wähle eine Stadt für ein stündliches Wettermodell.</p>}</>
+ </div>:<p>Das deutsche Vergleichsprofil nutzt die viertelstündliche Erzeugung in Deutschland. {forecastHint&&<><strong>{forecastHint}</strong> Die Börsenpreise sind davon unabhängig. </>}Wähle eine Stadt für ein stündliches Wettermodell.</p>}</>
 
 
  const hiddenValues:Record<string,string>={
@@ -173,7 +176,7 @@ export function Energy({home,crowd}:{home:string,crowd:string}){
  (!['market','aw','negativeRule'].includes(k)||s.alternative==='eeg')&&
  (!['stop','fee'].includes(k)||s.alternative!=='fixed')&&
  (k!=='fixed'||s.alternative==='fixed'))
- const comparison=<div className="panel summary"><h2>Dein Beispiel</h2><p>{places[s.site]}</p>
+ const comparison=<div className="panel summary"><h2>Dein Beispiel</h2><p>{places[s.site]}</p>{forecastHint&&<small>{forecastHint}</small>}
  <SystemIcons s={s}/>
  {retained.length>0&&<p className="retained">Aus der Detailansicht übernommen · {retained.map(k=>hiddenValues[k]).join(', ')}. Zum Bearbeiten oben die Ansicht wechseln.</p>}
  <dl>{[['Zeitraum',span],['Börsenpreis bis',num(s.limit)+' ct/kWh'],[r.declined?'Modell':'Effektive Vergütung',r.declined?'Kein Verkauf':num(r.effective)+' ct/kWh'],['Lokal genutzter Strom',num(r.declined?0:r.kwh/1000)+' MWh'],['Server-Volllaststunden',num(r.declined?0:r.kwh/s.kw)+' h'],['Vergütung von GreenCompute',euro(r.gross)],['Alternative Vermarktung',euro(r.base)]].filter((_,i)=>visited>=4||i===0||i===3||i===4||(visited===3&&i===1)).map(([label,v])=><div key={label}><dt>{label}</dt><dd>{v}</dd></div>)}</dl>
@@ -244,11 +247,9 @@ export function Energy({home,crowd}:{home:string,crowd:string}){
  {!s.site&&<p>Wir skalieren das deutsche Erzeugungsprofil für {s.source==='wind'?'Wind an Land':'Solarstrom'} auf {num(s.mw)} MW × {num(s[s.source])} Volllaststunden im Jahr und begrenzen die Leistung auf die Parkgröße. Das ist eine Annahme. Der tatsächliche Standort kann stark abweichen.</p>}
  <p>Für dieselbe Strommenge ziehen wir den alternativen Erlös von der GreenCompute-Zahlung ab. Bei freiwilliger Abschaltung begrenzen wir den alternativen Nettoerlös je Viertelstunde auf mindestens null. Wir setzen voraus, dass immer passende Aufträge vorliegen und der Strom lokal genutzt werden darf. Weitere Erlöse, Ausfälle und Kosten außerhalb der gezeigten Positionen sind nicht berücksichtigt. Niedrige Preise belegen keine Abregelung.</p>
  <p>{date(days[0])} bis {date(days[days.length-1])} · {num(data.rows.length)} Viertelstunden. Preise von <a href="https://www.smard.de/home/datennutzung">Bundesnetzagentur | SMARD.de</a>, Erzeugung und API von <a href="https://api.energy-charts.info/">energy-charts.info</a> (Fraunhofer ISE). <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Preise umgerechnet und für die Grafik zusammengefasst. Der Tagespreis ist vom Rechenzeitraum getrennt. </p></details></>)}
- {card(6,<><Feedback crowd={crowd} settings={s} level={levels[firstLevel]} view={levels[level]} span={span} r={r} locked={locked} answers={answers} answer={answer}/></>)}
+ {card(6,<><Feedback crowd={crowd} settings={s} level={levels[firstLevel]} view={levels[level]} span={forecastHint?span+' · '+forecastHint:span} r={r} locked={locked} answers={answers} answer={answer}/></>)}
  </div>
  <Sheet guide={guide} title={visited>=4?euro(r.diff)+' für die Anlage':num(r.kwh/1000,1)+' MWh lokal'}>{comparison}
  </Sheet></div>}
  </div>
 }
-
-

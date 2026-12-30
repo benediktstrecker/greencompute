@@ -30,7 +30,6 @@ function week(date){
  const number=1+Math.floor((Date.parse(monday)-Date.parse(year+'-01-01')+3*DAY)/(7*DAY))
  return {start:midnight(monday),id:year+'_'+String(number).padStart(2,'0')}
 }
-let priceFailure=false
 const prices=new Map(),reports=new Map()
 async function priceWeek(date){
  const {start}=week(date)
@@ -38,7 +37,7 @@ async function priceWeek(date){
   if(d.series[0]?.[0]!==start)throw Error('SMARD: Wochenbeginn stimmt nicht')
   return new Map(d.series)
  }))
- try{return await prices.get(start)}catch(e){priceFailure=true;throw e}
+ return prices.get(start)
 }
 async function report(date){
  const {id,start}=week(date)
@@ -47,9 +46,9 @@ async function report(date){
   const h=rows[0],times=h.xAxisValues
   if(times[0]!==start||!times.every((t,i)=>t===start+step*i)||h.y0AxisLabel[0].en!=='Power (MW)')throw Error('Wochenformat '+id)
   const series=(name,axis)=>rows.find(v=>(v.name.en??v.name[0]?.en??v.name)===name&&v.yAxis===axis)?.data
-  // Exact names keep forecast series out of the historical record.
+  // Never confuse a forecast with a measured series.
   const wind=series('Wind onshore',0),solar=series('Solar',0)
-  return {start,wind,solar}
+  return {start,wind,solar,windForecast:series('Wind onshore forecast',0),solarForecast:series('Solar forecast',0)}
  })())
  return reports.get(id)
 }
@@ -76,55 +75,61 @@ async function daily(){
   return d
  }
 }
-async function actuals(date){
- const reportData=await report(date)
- const first=midnight(date),stop=midnight(plus(date,1))
+function seriesForDay(report,date,allowForecast){
  const result=[]
- for(let t=first;t<stop;t+=step){
-  const i=(t-reportData.start)/step
-  const w=reportData.wind?.[i],s=reportData.solar?.[i]
+ let provisional=false
+ const stop=midnight(plus(date,1))
+ for(let t=midnight(date);t<stop;t+=step){
+  const i=(t-report.start)/step
+  let w=report.wind?.[i],s=report.solar?.[i]
+  if(allowForecast&&(!Number.isFinite(w)||!Number.isFinite(s))){
+   provisional=true
+   if(!Number.isFinite(w))w=report.windForecast?.[i]
+   if(!Number.isFinite(s))s=report.solarForecast?.[i]
+  }
   if(!Number.isFinite(w)||!Number.isFinite(s))return null
   result.push([w,s])
  }
- return result
-}
-// If the chart still shows forecasts, request only generation. SMARD supplies prices separately.
-async function powerApi(date){
- const until=plus(today,-1)
- const d=await loadJson('https://api.energy-charts.info/v2/public_power?country=de&start='+date+'&end='+until,'Energy-Charts Ist-Werte')
- if(d.country!=='de'||d.unit!=='MW'||d.interval_minutes!==15||!d.license.includes('CC BY 4.0'))throw Error('Format Erzeugung')
- return new Map(d.data.map(r=>[Date.parse(r.timestamp),[r.values.wind_onshore,r.values.solar]]))
+ return {result,provisional}
 }
 async function fromWeeks(){
- let backup
- let end=seed.end
- const extra=[]
- while(end<plus(today,-1)){
-  const date=plus(end,1)
-  try{
-   const first=midnight(date)
-   let generation=await actuals(date).catch(e=>{console.warn(e.message);return null})
-   if(!generation){
-    backup??=await powerApi(date)
-    generation=[]
-    for(let t=first;t<midnight(plus(date,1));t+=step){
-     const pair=backup.get(t)
-     if(!pair?.every(Number.isFinite))throw Error('Noch keine vollständigen Ist-Werte für '+date)
-     generation.push(pair)
-    }
-   }
-   const map=await priceWeek(date)
-   const rows=generation.map(([wind,pv],i)=>[map.get(first+step*i),wind,pv])
-   if(!rows.every(row=>row.every(Number.isFinite)))throw Error('SMARD-Preislücke '+date)
-   extra.push(...rows)
-   end=date
-  }catch(e){console.warn('Wochenabruf: '+e.message);break}
+ const end=plus(today,-1)
+ const start=midnight(windowFor(Date.parse(today)).start)
+ const stop=midnight(today)
+ if(start<seed.start||seed.end>end)throw Error('Zeitfenster liegt vor dem gespeicherten Stand')
+ const rows=seed.rows.slice((start-seed.start)/step)
+ const pending=new Set((seed.provisionalDays??[]).filter(date=>midnight(date)>=start))
+ // Revisit previously provisional dates independently, even on the second run of a day.
+ for(const date of pending){
+  const data=await report(date).catch(e=>{console.warn(e.message);return null})
+  if(!data)continue
+  const actual=seriesForDay(data,date,false)
+  if(!actual)continue
+  const offset=(midnight(date)-start)/step
+  actual.result.forEach(([w,s],i)=>{rows[offset+i]=[rows[offset+i][0],w,s]})
+  pending.delete(date)
+  console.log('Ist-Werte übernommen:',date)
  }
- if(!extra.length)return seed
- const start=midnight(windowFor(Date.parse(plus(end,1))).start)
- const rows=seed.rows.concat(extra).slice((start-seed.start)/step)
- const year={start,end,rows}
- return {...year,weather:await weather(year,seed,undefined,3)}
+ const year={start,end,rows,provisionalDays:[...pending]}
+ // The weather grid is hourly and independent of the national comparison.
+ const weatherInput={start,rows:{length:(stop-start)/step}}
+ const days=async()=>{
+  for(let date=plus(seed.end,1);date<=end;date=plus(date,1)){
+   const first=midnight(date)
+   if(first!==start+rows.length*step)throw Error('Zeitlücke vor '+date)
+   const [map,data]=await Promise.all([priceWeek(date),report(date)])
+   const generation=seriesForDay(data,date,true)
+   if(!generation)throw Error('Deutschlandprofil unvollständig '+date)
+   if(generation.provisional)year.provisionalDays.push(date)
+   for(const [i,[w,s]] of generation.result.entries()){
+    const price=map.get(first+i*step)
+    if(!Number.isFinite(price))throw Error('SMARD-Preislücke '+date+' Intervall '+i)
+    rows.push([price,w,s])
+   }
+  }
+ }
+ const [profiles]=await Promise.all([weather(weatherInput,seed,undefined,3),days()])
+ return {...year,weather:profiles}
 }
 function check(y){
  const start=midnight(windowFor(Date.parse(plus(y.end,1))).start)
@@ -134,16 +139,18 @@ function check(y){
    throw Error('Jahresprüfung fehlgeschlagen')
 }
 async function history(){
- let y=seed
- try{y=await fromWeeks();check(y)}catch(e){console.warn('Wochenreihen: '+e.message);y=seed}
- if(y.end<plus(today,-1)&&priceFailure){
-  try{
-   const newer=await rolling(y)
-   check(newer)
-   if(newer.end>y.end)y=newer
-  }catch(e){console.warn('Ergänzung über API: '+e.message)}
+ let y
+ try{
+  y=await fromWeeks()
+  check(y)
+ }catch(e){
+  console.warn('Wochenreihen: '+e.message)
+  if(seed.end>=plus(today,-1))throw e
+  y={...await rolling(seed),provisionalDays:(seed.provisionalDays??[]).filter(d=>midnight(d)>=midnight(windowFor().start))}
+  check(y)
  }
- check(y)
+ if(y.end!==plus(today,-1))throw Error('Zeitreihe endet zu früh: '+y.end)
+ console.log('Geprüft:',y.rows.length,'Viertelstunden,',y.weather.length,'Standorte. Vorläufiges Deutschlandprofil:',y.provisionalDays.join(', ')||'keine Tage')
  return y
 }
 console.log('SMARD + Energy-Charts Wochenreihen | bisher bis '+seed.end)
@@ -154,12 +161,5 @@ for(const [i,result] of results.entries()){
  const d=result.value
  if(d!==saved&&d!==seed)fs.writeFileSync(file,JSON.stringify(d))
  console.log(file,i===0?d.available_from:d.end)
- if(i===1&&d.end<plus(today,-1)){
-  console.warn('::warning::Jahresdaten bis '+d.end+'. Fehlende Tage werden beim nächsten Lauf erneut geprüft.')
-  if(d.end===seed.end&&d.end<plus(today,-3)){
-   console.error("Seit mehr als drei Tagen keine vollständigen Erzeugungsdaten. Quellen prüfen.")
-   process.exitCode=1
-  }
- }
 }
 
